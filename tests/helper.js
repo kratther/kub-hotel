@@ -17,7 +17,7 @@ export async function boot() {
 }
 /** A tiny HTTP client with its own cookie jar: one per signed-in person. */
 export function client(base) {
-  const jar = globalThis.gateCookie ? { kubh_gate: globalThis.gateCookie } : {}; // set only by tests/online.js
+  const jar = globalThis.gateCookie?.[base] ? { kubh_gate: globalThis.gateCookie[base] } : {}; // set only by tests/online.js
   const call = async (method, path, body, headers = {}) => {
     const res = await fetch(base + path, { method, headers: { ...(body !== undefined && { 'Content-Type': 'application/json' }), Cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; '), ...headers }, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) });
     for (const c of res.headers.getSetCookie()) { const [k, v] = c.split(';')[0].split('='); if (v) jar[k] = v; else delete jar[k]; }

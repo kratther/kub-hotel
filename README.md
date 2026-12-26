@@ -1,6 +1,13 @@
 # KUB Hotel (คับ โฮเทล)
 
-MVP ระบบโรงแรมหลายสาขา ใช้ข้อมูลจำลองเท่านั้น แยกโค้ด ฐานข้อมูล และผู้ใช้จาก KUB Living, KUB Enterprise และ EVC ทั้งหมด
+MVP ระบบโรงแรมหลายสาขา แบ่งเป็นสองเว็บที่ใช้ฐานข้อมูลเดียวกัน
+
+| เว็บ | สำหรับ | ทำอะไรได้ |
+|---|---|---|
+| **KUB Hotel Booking** | ลูกค้า | ค้นหาและจองห้อง ดูการจอง แล้วใช้บัญชีเดิมหลังเช็กอินเพื่อสั่งบริการ ใช้คูปอง และดูค่าใช้จ่าย |
+| **KUB Hotel Management** | โรงแรมและทีมงาน | จัดการห้อง ราคา การจอง เช็กอิน เช็กเอาต์ คิวบริการ QR คูปอง สถิติ บัญชี ทีมงานและสิทธิ์ |
+
+ใช้ข้อมูลจำลองเท่านั้น แยกโค้ด ฐานข้อมูล และผู้ใช้จาก KUB Living, KUB Enterprise และ EVC ทั้งหมด
 
 ## เริ่มใช้งาน
 
@@ -10,18 +17,20 @@ MVP ระบบโรงแรมหลายสาขา ใช้ข้อม
 npm start
 ```
 
-เปิด http://127.0.0.1:4310 แล้วกดชื่อบัญชีทดลองในหน้าเข้าสู่ระบบ (รหัสผ่านทุกบัญชีคือ `kubhotel-demo`)
+เปิด KUB Hotel Booking ที่ http://127.0.0.1:4310 และ KUB Hotel Management ที่ http://127.0.0.1:4311 แล้วกดชื่อบัญชีทดลองในหน้าเข้าสู่ระบบ (รหัสผ่านทุกบัญชีคือ `kubhotel-demo`)
 
 | คำสั่ง | ผล |
 |---|---|
 | `npm test` | ทดสอบ API ผ่าน HTTP จริง และสองโปรเซสแย่งฐานข้อมูลเดียวกัน |
 | `npm run test:e2e` | ทดสอบหน้าจอจริงด้วย Chromium (ต้องมี Playwright ในเครื่อง) |
 | `npm run build:preview` | สร้าง preview แบบไฟล์นิ่งใน `dist/preview` |
+| `npm run build:pages` | สร้างไฟล์สองเว็บสำหรับ Cloudflare Pages |
 | `npm run reset` | ลบเฉพาะ `data/dev.sqlite` เพื่อเริ่มข้อมูลจำลองใหม่ |
 
 | ตัวแปร | ค่าเริ่มต้น | ความหมาย |
 |---|---|---|
-| `PORT`, `HOST` | `4310`, `127.0.0.1` | ที่อยู่เซิร์ฟเวอร์ |
+| `PORT`, `HOST` | `4310`, `127.0.0.1` | ที่อยู่เว็บ Booking |
+| `MANAGEMENT_PORT` | `PORT` + 1 | พอร์ตเว็บ Management |
 | `KUB_HOTEL_DB` | `data/dev.sqlite` | ไฟล์ฐานข้อมูล |
 | `DEMO` | `1` | `0` = ไม่ใส่ข้อมูลและไม่แสดงบัญชีทดลอง (ต้องสร้างเจ้าของโรงแรมคนแรกในฐานข้อมูลเอง) |
 | `COOKIE_SECURE` | `0` | ต้องเป็น `1` เมื่อใช้ HTTPS |
@@ -71,14 +80,15 @@ server.js            HTTP, cookie, CSRF, security headers
 src/core/            กติกาทั้งหมด (ไม่ผูกกับ Node)
 src/adapters/        contract ของ payment และ KUB Enterprise
 src/platform/        ฐานข้อมูลและ crypto (node.js = ใช้จริง, browser.js = เฉพาะ preview)
-public/              หน้าจอทั้ง 3 ฝั่ง
-tests/               api, concurrency, e2e, preview
-online/              Cloudflare Worker + Durable Object ตั้งค่าใน wrangler.jsonc
+public/              index.html = Booking, management.html = Management
+tests/               api, concurrency, sites (การแยกสองเว็บ), e2e, preview, online
+online/              backend (ฐานข้อมูล), booking และ management (Cloudflare Pages)
 docs/                SCHEMA.md, INTEGRATION.md
 ```
 
 ## ความปลอดภัย
 
+- **แยกสองเว็บ** เซิร์ฟเวอร์กำหนดฝั่งเอง ผู้ใช้เลือกไม่ได้ เว็บ Booking เรียก API พนักงานไม่ได้แม้มี session พนักงาน และกลับกัน แต่ละเว็บไม่มีหน้าหรือสคริปต์ของอีกฝั่ง
 - **แยกโรงแรม** `hotel_id` ของพนักงานมาจาก session และตาราง membership เท่านั้น ไม่รับจาก client และ foreign key แบบคู่ `(id, hotel_id)` กันการผูกข้อมูลข้ามโรงแรมในฐานข้อมูล
 - **แยกบัญชี** แขกและพนักงานอยู่คนละตาราง คนละ cookie แขกหนึ่งบัญชีใช้ได้ทุกโรงแรมแต่เห็นเฉพาะการจองของตน
 - **จองซ้อน** primary key `(room_id, night)` ทำให้ห้องหนึ่งมีผู้ถือได้รายเดียวต่อคืน
@@ -89,23 +99,58 @@ docs/                SCHEMA.md, INTEGRATION.md
 - **กันเปิดผิดฐานข้อมูล** ถ้าไฟล์ไม่ใช่ของ KUB Hotel ระบบจะไม่ยอมเปิด
 - **ฐานทดสอบ** ทุกชุดสร้างฐานข้อมูลใหม่ในโฟลเดอร์ temp ไม่แตะ `data/dev.sqlite`
 
-## นำขึ้นออนไลน์ (เตรียมไว้ ยังไม่ได้นำขึ้น)
+## นำขึ้น Cloudflare Pages (เตรียมไว้ ยังไม่ได้นำขึ้น)
 
-`online/` รันกติกาชุดเดียวกันบน Cloudflare Worker กับฐานข้อมูล SQLite ใน Durable Object หนึ่งตัว ทุกหน้าและทุก API อยู่หลังรหัสเข้าชม และบอกเครื่องมือค้นหาไม่ให้เก็บหน้า ต้องตั้ง secret ชื่อ `ACCESS_CODE` เป็นตัวพิมพ์ใหญ่และตัวเลข ไม่มีเว้นวรรคหรือขีด
+| โปรเจกต์ | ชนิด | หน้าที่ |
+|---|---|---|
+| `kub-hotel-backend` | Worker + Durable Object (SQLite) | ฐานข้อมูลถาวรและกติกาทั้งหมด ไม่มีที่อยู่สาธารณะ |
+| `kub-hotel-booking` | Pages | เว็บลูกค้า |
+| `kub-hotel-management` | Pages | เว็บโรงแรม |
+
+Pages สร้าง Durable Object เองไม่ได้ จึงต้องมี Worker เล็กหนึ่งตัวถือฐานข้อมูล และขึ้นตัวนี้ก่อนเสมอ ทั้งสองเว็บอยู่หลังรหัสเข้าชม ใส่ผิดเกิน 10 ครั้งใน 10 นาทีจะถูกพัก ทุกหน้าบอกเครื่องมือค้นหาไม่ให้เก็บ และถ้ายังไม่ตั้งรหัส เว็บจะตอบ 503
+
+ขั้นตอนเมื่อได้รับอนุมัติแล้ว:
+
+1. ขึ้นฐานข้อมูล
 
 ```bash
-npx wrangler dev --var ACCESS_CODE:TESTCODE99 --var INSTANCE:verify
+npx wrangler deploy -c online/backend/wrangler.jsonc
+```
+
+2. สร้างโปรเจกต์ Pages สองตัวจาก repo นี้ ใช้ production branch `main` และตั้งค่าดังนี้
+
+| ช่อง | Booking | Management |
+|---|---|---|
+| Project name | `kub-hotel-booking` | `kub-hotel-management` |
+| Root directory | `online/booking` | `online/management` |
+| Build command | `node ../../scripts/build-pages.js booking` | `node ../../scripts/build-pages.js management` |
+| Build output directory | `dist` | `dist` |
+
+3. เพิ่ม secret `ACCESS_CODE` ใน Settings ของทั้งสองโปรเจกต์ (ตัวพิมพ์ใหญ่และตัวเลข ไม่มีเว้นวรรคหรือขีด) แล้ว deploy ใหม่หนึ่งครั้ง ห้ามใส่รหัสจริงในโค้ด
+
+Preview deployment ใช้ฐานข้อมูลชื่อ `preview` แยกจาก `main`
+
+ทดสอบในเครื่อง เปิดสามหน้าต่างจากโฟลเดอร์หลัก หลังรัน `npm run build:pages`
+
+```bash
+npx wrangler dev -c online/backend/wrangler.jsonc --port 8790
 ```
 
 ```bash
-E2E_URL=http://localhost:8787/ E2E_CODE=TESTCODE99 node tests/online.js
+cd online/booking && npx wrangler pages dev --port 8791 --do HOTEL=HotelDatabase@kub-hotel-backend --binding ACCESS_CODE=TESTCODE99 SITE=booking INSTANCE=verify
 ```
 
-ขึ้นผ่าน GitHub: ใน Cloudflare เลือก Workers & Pages → Create → Import a repository → `kub-hotel` ใช้ชื่อโปรเจกต์ `kub-hotel` เว้น Build command ว่าง และใช้ Deploy command `npx wrangler deploy` จากนั้นเพิ่ม secret `ACCESS_CODE` ใน Settings → Variables and Secrets ก่อนตั้งรหัส เว็บจะตอบ 503 ทุกหน้าหลัก ห้ามใส่รหัสจริงในโค้ด
+```bash
+cd online/management && npx wrangler pages dev --port 8792 --do HOTEL=HotelDatabase@kub-hotel-backend --binding ACCESS_CODE=TESTCODE99 SITE=management INSTANCE=verify
+```
+
+```bash
+E2E_URL=http://localhost:8791/ E2E_URL_MANAGEMENT=http://localhost:8792/ E2E_CODE=TESTCODE99 node tests/online.js
+```
 
 ## Preview ต่างจากเซิร์ฟเวอร์อย่างไร
 
-`dist/preview` ใช้หน้าจอและ `src/core` ชุดเดียวกัน แต่รันในหน้าเว็บของผู้ชมกับฐานข้อมูลในหน่วยความจำ จึงใช้ดูการทำงานได้ แต่ **ไม่ใช่ขอบเขตความปลอดภัย** ข้อมูลไม่แชร์ระหว่างเครื่อง และหายเมื่อโหลดหน้าใหม่
+`dist/preview` รวมสองฝั่งไว้หน้าเดียว มีปุ่มสลับ ลูกค้า/โรงแรม เพื่อให้ลองครบวงจรได้ ใช้หน้าจอและ `src/core` ชุดเดียวกัน แต่รันในหน้าเว็บของผู้ชมกับฐานข้อมูลในหน่วยความจำ จึงใช้ดูการทำงานได้ แต่ **ไม่ใช่ขอบเขตความปลอดภัย** ข้อมูลไม่แชร์ระหว่างเครื่อง และหายเมื่อโหลดหน้าใหม่
 
 ## ข้อจำกัดก่อนใช้จริง
 

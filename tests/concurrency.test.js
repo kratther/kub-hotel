@@ -14,14 +14,14 @@ const start = (port, db) => new Promise((ok, no) => {
   p.stdout.on('data', (d) => /http/.test(d) && ok(p)); p.stderr.on('data', (d) => console.error(String(d))); p.on('exit', (c) => no(new Error('exit ' + c)));
 });
 test('two processes: no double-booking and no QR replay', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'kubhotel-test-')); const db = join(dir, 'test.sqlite'); const a = 'http://127.0.0.1:4391', b = 'http://127.0.0.1:4392';
-  const p1 = await start(4391, db); const p2 = await start(4392, db);
+  const dir = mkdtempSync(join(tmpdir(), 'kubhotel-test-')); const db = join(dir, 'test.sqlite'); const a = 'http://127.0.0.1:4381', b = 'http://127.0.0.1:4383'; const am = 'http://127.0.0.1:4382', bm = 'http://127.0.0.1:4384';
+  const p1 = await start(4381, db); const p2 = await start(4383, db);
   try {
     const day = (await client(a).get('/api/meta')).body.today; const gs = await Promise.all(Array.from({ length: 16 }, (_, i) => newGuest(i % 2 ? a : b)));
     const rs = await Promise.all(gs.map((g) => book(g, { inn: plus(day, 10), out: plus(day, 12), type: 'rt_talay_fam' })));
     assert.equal(rs.filter((r) => r.status === 201).length, 2, JSON.stringify(rs.map((r) => r.body.error)));
     assert.ok(rs.every((r) => [201, 409].includes(r.status)));
-    const nate = await login(a, 'guest', 'nate@guest.test'); const k1 = await login(a, 'staff', 'kitchen@rimnam.test'); const k2 = await login(b, 'staff', 'kitchen@rimnam.test');
+    const nate = await login(a, 'guest', 'nate@guest.test'); const k1 = await login(am, 'staff', 'kitchen@rimnam.test'); const k2 = await login(bm, 'staff', 'kitchen@rimnam.test');
     const cp = (await nate.get('/api/stay')).body.stays[0].coupons.find((c) => c.valid_date === day); const qr = (await nate.post(`/api/stay/coupons/${cp.id}/qr`, { qty: 2 })).body.qr;
     const scans = await Promise.all(Array.from({ length: 20 }, (_, i) => (i % 2 ? k1 : k2).post('/api/hotel/coupons/redeem', { code: qr })));
     assert.equal(scans.filter((r) => r.status === 200).length, 1); assert.ok(scans.every((r) => [200, 409].includes(r.status)));

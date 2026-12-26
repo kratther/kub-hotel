@@ -20,7 +20,7 @@ const cookies = {}; // stands in for the browser's HttpOnly cookie jar
 const copy = (x) => JSON.parse(JSON.stringify(x));
 setTransport(async (method, url, body) => {
   const [path, qs] = url.split('?');
-  const r = await app({ method, path, query: Object.fromEntries(new URLSearchParams(qs)), body: body ? copy(body) : {}, cookies, ip: 'preview' });
+  const r = await app({ site: 'both', method, path, query: Object.fromEntries(new URLSearchParams(qs)), body: body ? copy(body) : {}, cookies, ip: 'preview' });
   if (r.cookie?.value) cookies[r.cookie.name] = r.cookie.value;
   else if (r.cookie) delete cookies[r.cookie.name];
   return { status: r.status, body: copy(r.body) };

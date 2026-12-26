@@ -1,6 +1,8 @@
 import { get, post } from './api.js';
 import { $, html, icon, logo, toast, closeDialog, camera, decodeFile } from './ui.js';
 
+// "booking" and "management" are separate sites. Only the preview page shows both, with a switch between them.
+export const SITE = document.documentElement.dataset.site; const BOTH = SITE === 'both';
 export const S = { meta: null, guest: null, staff: null };
 export const views = {}; export const acts = {}; export const forms = {};
 let token = 0; let timer = null; let lastJson = ''; let stopCam = null;
@@ -10,20 +12,23 @@ let arrived = null;
 export const go = (r) => { if (location.hash === '#' + r) return show(); return new Promise((ok) => { arrived = ok; location.hash = r; }); };
 export const refresh = () => show(true);
 const isHotel = (r) => r.startsWith('hotel');
+/** The route to show: a link that belongs to the other site falls back to this site's first page. */
+const routeNow = () => { const r = location.hash.slice(1); const home = SITE === 'management' ? 'hotel' : 'search'; return !r || (!BOTH && isHotel(r) !== (SITE === 'management')) ? home : r; };
 
 export function chrome(route) {
-  const hotel = isHotel(route); const stay = ['stay', 'services', 'coupons', 'bill'].includes(route);
+  const hotel = isHotel(route); const stay = ['stay', 'services', 'coupons', 'bill'].includes(route); const me = hotel ? S.staff : S.guest;
   document.body.classList.toggle('staff', hotel && !!S.staff);
   $('#note').textContent = S.meta.demo ? (S.meta.preview ? 'ตัวอย่างใช้ข้อมูลจำลอง ทำงานในหน้านี้เท่านั้น และเริ่มใหม่เมื่อโหลดหน้าอีกครั้ง' : 'ระบบทดลอง: ข้อมูลและการชำระเงินเป็นข้อมูลจำลองทั้งหมด') : '';
-  $('#top').innerHTML = html`<div class="wrap bar">${logo(hotel ? '#hotel' : '#search')}<nav class="sys" aria-label="ระบบ">
-    ${[['search', 'จองห้อง', !hotel && !stay], ['stay', 'เข้าพัก', stay], ['hotel', 'โรงแรม', hotel]].map(([r, l, on]) => html`<a href="#${r}" ${on ? html`aria-current="page"` : ''}>${l}</a>`)}</nav></div>`;
+  $('#top').innerHTML = html`<div class="wrap bar">${logo(hotel ? '#hotel' : '#search')}<b class="part">${hotel ? 'Management' : 'Booking'}</b>
+    ${BOTH ? html`<nav class="sys" aria-label="เลือกระบบ">${[['search', 'ลูกค้า', !hotel], ['hotel', 'โรงแรม', hotel]].map(([r, l, on]) => html`<a href="#${r}" ${on ? html`aria-current="page"` : ''}>${l}</a>`)}</nav>`
+    : me ? html`<a class="me" href="#${hotel ? 'hotel-me' : 'account'}">${icon('user')}<span>${me.name}</span></a>` : ''}</div>`;
   const im = $('[data-logo]'); im.onerror = () => { const b = document.createElement('b'); b.className = 'kub'; b.textContent = 'KUB'; im.replaceWith(b); };
   $('#dock').innerHTML = hotel ? '' : html`${[['search', 'ค้นหา', 'search'], ['bookings', 'การจอง', 'list'], ['stay', 'เข้าพัก', 'key'], ['account', 'บัญชี', 'user']].map(([r, l, i]) => html`<a href="#${r}" ${route === r || (r === 'stay' && stay) ? html`aria-current="page"` : ''}>${icon(i)}${l}</a>`)}`;
   views.side?.(route);
 }
 export async function show(keep) {
-  const route = location.hash.slice(1) || 'search'; if (route === 'main') return;
-  const v = views[route] ?? (route.startsWith('room-') ? views.room : views.search); const my = ++token; clearTimeout(timer);
+  if (location.hash === '#main') return; const route = routeNow();
+  const v = views[route] ?? (route.startsWith('room-') ? views.room : isHotel(route) ? views.hotel : views.search); const my = ++token; clearTimeout(timer);
   if (!keep) { closeDialog(); stopCam?.(); stopCam = null; }
   try {
     const data = await (v.load?.() ?? null); if (my !== token) return;
@@ -66,9 +71,11 @@ Object.assign(acts, {
 $('#dlg').addEventListener('close', () => { if ($('#dlg').open) return; stopCam?.(); stopCam = null; });
 
 export async function start() {
-  await import('./guest.js'); await import('./hotel.js');
+  const booking = SITE !== 'management'; const management = SITE !== 'booking';
+  await import('./login.js'); if (booking) await import('./guest.js'); if (management) await import('./hotel.js');
   S.meta = await get('/api/meta');
-  S.guest = await get('/api/guest/me').catch(() => null); S.staff = await get('/api/staff/me').catch(() => null);
+  if (booking) S.guest = await get('/api/guest/me').catch(() => null);
+  if (management) S.staff = await get('/api/staff/me').catch(() => null);
   addEventListener('hashchange', async () => { const f = arrived; arrived = null; await show(); f?.(); }); await show();
 }
 if (!window.KUB_PREVIEW) start();

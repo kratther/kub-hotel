@@ -1,0 +1,13 @@
+{
+  "name": "kub-hotel-booking",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-01",
+  // INSTANCE names the database. Both sites must use the same name to share data. ACCESS_CODE is a secret and is never written here.
+  "vars": { "SITE": "booking", "INSTANCE": "main" },
+  "durable_objects": { "bindings": [{ "name": "HOTEL", "class_name": "HotelDatabase", "script_name": "kub-hotel-backend" }] },
+  // Preview deployments use their own database, never "main".
+  "env": { "preview": {
+    "vars": { "SITE": "booking", "INSTANCE": "preview" },
+    "durable_objects": { "bindings": [{ "name": "HOTEL", "class_name": "HotelDatabase", "script_name": "kub-hotel-backend" }] }
+  } }
+}
