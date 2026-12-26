@@ -1,0 +1,17 @@
+// Checks a deployed (or wrangler dev) copy. E2E_URL and E2E_CODE are required; point INSTANCE at a throwaway database first.
+import assert from 'node:assert/strict';
+import { client, login, plus, book } from './helper.js';
+const base = process.env.E2E_URL.replace(/\/$/, ''); const origin = { Origin: base };
+const step = async (n, f) => { try { await f(); console.log('PASS |', n); } catch (e) { process.exitCode = 1; console.log('FAIL |', n, '|', e.message.slice(0, 400)); } };
+let gate;
+await step('ไม่มีรหัสเข้าชม เข้าไม่ได้ทั้งหน้าและ API', async () => { assert.equal((await fetch(base + '/')).status, 401); assert.equal((await fetch(base + '/index.html')).status, 401); assert.equal((await fetch(base + '/index')).status, 401); assert.equal((await fetch(base + '/api/meta')).status, 403); });
+await step('รหัสผิดไม่ผ่าน รหัสถูกผ่าน', async () => { const go = (code) => fetch(base + '/enter', { method: 'POST', redirect: 'manual', headers: origin, body: new URLSearchParams({ code }) });
+  assert.equal((await go('WRONG')).status, 401); const r = await go(process.env.E2E_CODE); assert.equal(r.status, 303); gate = r.headers.get('set-cookie').split(';')[0].split('=')[1]; });
+globalThis.gateCookie = gate;
+const guest = async (e) => login(base, 'guest', e); const staff = (e) => login(base, 'staff', e);
+const day = (await client(base).get('/api/meta')).body.today;
+await step('จองพร้อมกัน 12 คำขอ แย่ง 2 ห้อง สำเร็จ 2', async () => { const g = await guest('mali@guest.test'); const rs = await Promise.all(Array.from({ length: 12 }, () => book(g, { inn: plus(day, 100), out: plus(day, 102), type: 'rt_talay_fam' }))); assert.equal(rs.filter((r) => r.status === 201).length, 2, JSON.stringify(rs.map((r) => r.status))); assert.ok(rs.every((r) => [201, 409].includes(r.status))); });
+await step('QR เดียวสแกนพร้อมกัน 12 ครั้ง สำเร็จ 1 และโรงแรมอื่นใช้ไม่ได้', async () => { const g = await guest('nate@guest.test'); const cp = (await g.get('/api/stay')).body.stays[0].coupons.find((c) => c.valid_date === day); const qr = (await g.post(`/api/stay/coupons/${cp.id}/qr`, { qty: 1 })).body.qr;
+  const other = await staff('kitchen@phupha.test'); assert.equal((await other.post('/api/hotel/coupons/redeem', { code: qr })).status, 404); const k = await staff('kitchen@rimnam.test'); const rs = await Promise.all(Array.from({ length: 12 }, () => k.post('/api/hotel/coupons/redeem', { code: qr }))); assert.equal(rs.filter((r) => r.status === 200).length, 1, JSON.stringify(rs.map((r) => r.status))); });
+await step('พนักงานอ่านการจองข้ามโรงแรมไม่ได้ และสิทธิ์ตามบทบาทมีผล', async () => { const a = await staff('front@phupha.test'); const b = await staff('front@rimnam.test'); const id = (await a.get('/api/hotel/bookings')).body.bookings[0].id; assert.equal((await b.get(`/api/hotel/bookings/${id}`)).status, 404); const h = await staff('house@rimnam.test'); assert.equal((await h.get('/api/hotel/ledger')).status, 403); });
+await step('คำขอจากเว็บอื่นถูกปฏิเสธ และ cookie เป็น Secure', async () => { const c = client(base); assert.equal((await c.post('/api/guest/login', { email: 'a@b.test', password: 'x' }, { Origin: 'https://evil.example' })).status, 403); const r = await fetch(base + '/api/guest/login', { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: `kubh_gate=${gate}` }, body: JSON.stringify({ email: 'mali@guest.test', password: 'kubhotel-demo' }) }); assert.match(r.headers.get('set-cookie'), /HttpOnly; Secure; SameSite=Strict/); });
