@@ -2,7 +2,9 @@ import { fillDetails } from './details.js';
 
 // KUB Hotel schema. Every tenant-owned table carries hotel_id.
 export const APPLICATION_ID = 0x4b554248; // "KUBH" - guards against opening another product's database
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
+// Super admins stand above every hotel. Also run on databases made before version 3, hence IF NOT EXISTS.
+export const PLATFORM = 'CREATE TABLE IF NOT EXISTS platform_admins(staff_id TEXT PRIMARY KEY REFERENCES staff(id), created_at INTEGER NOT NULL);';
 
 export const SCHEMA = `
 CREATE TABLE hotels(
@@ -34,6 +36,7 @@ CREATE TABLE staff_memberships(
   staff_id TEXT NOT NULL REFERENCES staff(id), hotel_id TEXT NOT NULL REFERENCES hotels(id),
   role TEXT NOT NULL CHECK(role IN('owner','manager','front_desk','housekeeping','kitchen','accounting')),
   PRIMARY KEY(staff_id,hotel_id));
+${PLATFORM}
 CREATE TABLE sessions(
   token_hash TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK(kind IN('guest','staff')), user_id TEXT NOT NULL,
   hotel_id TEXT, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL);
@@ -145,6 +148,7 @@ export function openSchema(db) {
       db.exec("ALTER TABLE hotels ADD COLUMN details TEXT NOT NULL DEFAULT '{}'; ALTER TABLE room_types ADD COLUMN details TEXT NOT NULL DEFAULT '{}';");
       fillDetails(db); db.exec('PRAGMA user_version=2;');
     }
+    if (db.get('PRAGMA user_version').user_version < 3) db.exec(`${PLATFORM} PRAGMA user_version=3;`);
     return false;
   }
   if (tables > 0) throw new Error('Refusing to open: this database does not belong to KUB Hotel');

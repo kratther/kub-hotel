@@ -10,7 +10,7 @@ import { start } from './main.js';
 
 const db = openSqlJs(await window.initSqlJs());
 const ctx = {
-  db, now: () => Date.now(), crypto: browserCrypto, demo: true, preview: true,
+  db, now: () => Date.now(), crypto: browserCrypto, demo: true, preview: true, setupCode: 'DEMO-SETUP',
   payment: new DemoPayment(), enterprise: new DisabledEnterprise(), log: (e) => console.error(e),
 };
 openSchema(db);

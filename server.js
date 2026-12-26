@@ -6,6 +6,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openNodeDb, nodeCrypto } from './src/platform/node.js';
 import { openSchema } from './src/core/schema.js';
 import { createApp } from './src/core/app.js';
+import { setupState } from './src/core/admin.js';
+import { newCode } from './src/core/shared.js';
 import { seed } from './src/core/seed.js';
 import { DemoPayment } from './src/adapters/payment.js';
 import { DisabledEnterprise } from './src/adapters/enterprise.js';
@@ -24,10 +26,10 @@ const HOME = { booking: 'index.html', management: 'management.html', both: 'inde
 const HIDDEN = { booking: ['management.html', 'js/hotel.js'], management: ['index.html', 'js/guest.js'], both: [] };
 
 /** One database and one set of rules, behind one HTTP server per site. */
-export function createSites(sites, { dbPath, demo = true, now = () => Date.now(), secureCookies = false }) {
+export function createSites(sites, { dbPath, demo = true, now = () => Date.now(), secureCookies = false, setupCode }) {
   mkdirSync(dirname(resolve(dbPath)), { recursive: true });
   const db = openNodeDb(dbPath);
-  const ctx = { db, now, crypto: nodeCrypto, demo, payment: new DemoPayment(), enterprise: new DisabledEnterprise(), log: (e) => console.error(e) };
+  const ctx = { db, now, crypto: nodeCrypto, demo, setupCode, payment: new DemoPayment(), enterprise: new DisabledEnterprise(), log: (e) => console.error(e) };
   if (openSchema(db) && demo) seed(ctx);
   const app = createApp(ctx);
 
@@ -70,10 +72,12 @@ export function createServer({ site = 'both', ...options }) { const { servers: [
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const port = Number(process.env.PORT ?? 4310); const host = process.env.HOST ?? '127.0.0.1';
   const ports = [port, Number(process.env.MANAGEMENT_PORT ?? port + 1)];
-  const { servers } = createSites(['booking', 'management'], {
+  const setupCode = process.env.ADMIN_SETUP_CODE || newCode({ crypto: nodeCrypto }, 12).match(/.{4}/g).join('-');
+  const { servers, ctx } = createSites(['booking', 'management'], {
     dbPath: process.env.KUB_HOTEL_DB ?? join(ROOT, 'data', 'dev.sqlite'),
-    demo: process.env.DEMO !== '0', secureCookies: process.env.COOKIE_SECURE === '1',
+    setupCode, demo: process.env.DEMO !== '0', secureCookies: process.env.COOKIE_SECURE === '1',
   });
   await Promise.all(servers.map((x, i) => new Promise((ok) => x.listen(ports[i], host, ok))));
   console.log(`KUB Hotel Booking:    http://${host}:${ports[0]}\nKUB Hotel Management: http://${host}:${ports[1]}`);
+  if (setupState(ctx) && !process.env.ADMIN_SETUP_CODE) console.log(`รหัสตั้งค่าระบบ สำหรับสร้าง Super Admin คนแรก: ${setupCode} (เปลี่ยนทุกครั้งที่เริ่มเซิร์ฟเวอร์)`);
 }

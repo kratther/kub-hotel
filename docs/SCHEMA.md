@@ -37,3 +37,7 @@ erDiagram
   bookings ||--o{ ledger : bills
   bookings ||--o| receipts : closes
 ```
+
+## platform_admins (เวอร์ชัน 3)
+
+`staff_id` อ้างถึง `staff`, `created_at` — ผู้ที่มีแถวในตารางนี้คือ Super Admin เข้าถึงได้ทุกโรงแรมโดยไม่ต้องมี `staff_memberships` ฐานข้อมูลเวอร์ชันเก่าได้ตารางนี้เองเมื่อเปิดระบบ

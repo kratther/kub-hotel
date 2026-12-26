@@ -1,11 +1,11 @@
 import { fail, str, email, oneOf } from './util.js';
 import { newId, newSecret, limit, audit } from './shared.js';
-import { can, permsOf, ROLES } from './permissions.js';
+import { can, permsOf, roleLabel, SUPER } from './permissions.js';
 
 const TTL = { guest: 7 * 864e5, staff: 12 * 36e5 };
 export const COOKIE = { guest: 'kubh_guest', staff: 'kubh_staff' };
 
-function startSession(c, kind, userId, hotelId) {
+export function startSession(c, kind, userId, hotelId) {
   const token = newSecret(c);
   c.db.run('DELETE FROM sessions WHERE expires_at<=?', c.now());
   c.db.run('INSERT INTO sessions VALUES(?,?,?,?,?,?)', c.crypto.sha256(token), kind, userId, hotelId, c.now(), c.now() + TTL[kind]);
@@ -26,8 +26,10 @@ export function requireGuest(c, req) {
 // Tenant and role come only from the session + membership row, never from the request.
 export function requireStaff(c, req, perm) {
   const s = session(c, req, 'staff');
-  const u = s && c.db.get(`SELECT st.id,st.name,m.role,m.hotel_id FROM staff st JOIN staff_memberships m ON m.staff_id=st.id
-    WHERE st.id=? AND m.hotel_id=? AND st.active=1`, s.user_id, s.hotel_id);
+  const u = s && (c.db.get(`SELECT st.id,st.name,'${SUPER}' role,h.id hotel_id FROM platform_admins p JOIN staff st ON st.id=p.staff_id JOIN hotels h ON h.id=?
+    WHERE st.id=? AND st.active=1`, s.hotel_id, s.user_id)
+    ?? c.db.get(`SELECT st.id,st.name,m.role,m.hotel_id FROM staff st JOIN staff_memberships m ON m.staff_id=st.id
+    WHERE st.id=? AND m.hotel_id=? AND st.active=1`, s.user_id, s.hotel_id));
   if (!u) fail(401, 'staff_login_required', 'กรุณาเข้าสู่ระบบพนักงาน');
   if (perm && !can(u.role, perm)) fail(403, 'forbidden', 'บทบาทของคุณไม่มีสิทธิ์ทำรายการนี้');
   return { kind: 'staff', ...u, hotelId: u.hotel_id };
@@ -50,10 +52,11 @@ const drop = (c, req, kind) => {
 };
 const guestView = (g) => ({ id: g.id, email: g.email, name: g.name, phone: g.phone });
 
+export const isSuper = (c, id) => !!c.db.get('SELECT 1 x FROM platform_admins WHERE staff_id=?', id);
 export function staffView(c, u) {
-  const hotels = c.db.all(`SELECT h.id,h.name,m.role FROM staff_memberships m JOIN hotels h ON h.id=m.hotel_id
+  const hotels = u.role === SUPER ? c.db.all('SELECT id,name FROM hotels ORDER BY name').map((h) => ({ ...h, role: SUPER })) : c.db.all(`SELECT h.id,h.name,m.role FROM staff_memberships m JOIN hotels h ON h.id=m.hotel_id
     WHERE m.staff_id=? ORDER BY h.name`, u.id);
-  return { id: u.id, name: u.name, role: u.role, role_label: ROLES[u.role], hotel_id: u.hotelId,
+  return { id: u.id, name: u.name, role: u.role, role_label: roleLabel(u.role), hotel_id: u.hotelId,
     hotel_name: hotels.find((h) => h.id === u.hotelId).name, hotels, permissions: permsOf(u.role) };
 }
 
@@ -78,7 +81,7 @@ export const authRoutes = {
 
   'POST /api/staff/login': (c, req) => {
     const u = checkLogin(c, req, 'staff');
-    const m = c.db.get('SELECT * FROM staff_memberships WHERE staff_id=? ORDER BY hotel_id LIMIT 1', u.id);
+    const m = isSuper(c, u.id) ? c.db.get(`SELECT id hotel_id,'${SUPER}' role FROM hotels ORDER BY name LIMIT 1`) : c.db.get('SELECT * FROM staff_memberships WHERE staff_id=? ORDER BY hotel_id LIMIT 1', u.id);
     if (!m) fail(403, 'no_hotel', 'บัญชีนี้ยังไม่ผูกกับโรงแรม');
     c.db.tx(() => audit(c, { kind: 'staff', id: u.id, name: u.name }, m.hotel_id, 'staff.login', 'session'));
     return { body: staffView(c, { ...u, role: m.role, hotelId: m.hotel_id }), cookie: startSession(c, 'staff', u.id, m.hotel_id) };
@@ -87,7 +90,7 @@ export const authRoutes = {
   'GET /api/staff/me': (c, req) => ({ body: staffView(c, requireStaff(c, req)) }),
   'POST /api/staff/switch-hotel': (c, req) => {
     const u = requireStaff(c, req);
-    const ids = c.db.all('SELECT hotel_id FROM staff_memberships WHERE staff_id=?', u.id).map((x) => x.hotel_id);
+    const ids = staffView(c, u).hotels.map((h) => h.id);
     if (!ids.includes(req.body.hotel_id)) fail(403, 'forbidden', 'คุณไม่มีสิทธิ์ในโรงแรมนี้');
     const hotelId = oneOf(req.body.hotel_id, 'โรงแรม', ids);
     c.db.run('UPDATE sessions SET hotel_id=? WHERE token_hash=?', hotelId, c.crypto.sha256(req.cookies[COOKIE.staff]));

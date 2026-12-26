@@ -5,13 +5,14 @@ import { stayRoutes } from './stay.js';
 import { couponRoutes } from './coupons.js';
 import { manageRoutes } from './manage.js';
 import { hotelRoutes } from './hotel.js';
+import { adminRoutes, setupState } from './admin.js';
 import { todayOf } from './shared.js';
 import { DEMO_ACCOUNTS } from './seed.js';
 
 const metaRoutes = {
-  'GET /api/meta': (c, req) => ({ body: { today: todayOf(c), demo: c.demo, preview: !!c.preview, accounts: c.demo ? DEMO_ACCOUNTS.filter((a) => req.site === 'both' || (a.kind === 'staff') === (req.site === 'management')) : [] } }),
+  'GET /api/meta': (c, req) => ({ body: { today: todayOf(c), demo: c.demo, preview: !!c.preview, accounts: c.demo ? DEMO_ACCOUNTS.filter((a) => req.site === 'both' || (a.kind === 'staff') === (req.site === 'management')) : [], ...(req.site !== 'booking' && { setup: setupState(c) }) } }),
 };
-const table = Object.entries({ ...metaRoutes, ...authRoutes, ...bookingRoutes, ...stayRoutes, ...couponRoutes, ...hotelRoutes, ...manageRoutes }).map(([k, handler]) => {
+const table = Object.entries({ ...metaRoutes, ...authRoutes, ...bookingRoutes, ...stayRoutes, ...couponRoutes, ...hotelRoutes, ...manageRoutes, ...adminRoutes }).map(([k, handler]) => {
   const [method, path] = k.split(' ');
   const parts = path.split('/');
   return { method, parts, handler, fixed: !path.includes(':'), site: parts[2] === 'meta' ? null : ['staff', 'hotel', 'hotels'].includes(parts[2]) ? 'management' : 'booking' };

@@ -5,6 +5,7 @@
   "compatibility_flags": ["nodejs_compat"],
   "durable_objects": { "bindings": [{ "name": "HOTEL", "class_name": "HotelDatabase" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["HotelDatabase"] }],
+  // ADMIN_SETUP_CODE is a secret that opens the one-time window for creating the first super admin. It is never written here.
   // No public address: only the two Pages projects reach the database.
   "workers_dev": false,
   "preview_urls": false,

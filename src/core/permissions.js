@@ -3,6 +3,9 @@ export const ROLES = {
   owner: 'เจ้าของโรงแรม', manager: 'ผู้จัดการ', front_desk: 'Front Desk',
   housekeeping: 'แม่บ้าน', kitchen: 'ครัว', accounting: 'บัญชี',
 };
+/** Not in ROLES on purpose: nobody can hand it out from the hotel's role list. */
+export const SUPER = 'super_admin';
+export const roleLabel = (r) => (r === SUPER ? 'Super Admin' : ROLES[r]);
 const O = 'owner', M = 'manager', F = 'front_desk', H = 'housekeeping', K = 'kitchen', A = 'accounting';
 export const PERMISSIONS = {
   'dashboard.view': [O, M, F, A],
@@ -25,5 +28,5 @@ export const PERMISSIONS = {
   'structure.manage': [O, M],
   'hotel.manage': [O],
 };
-export const can = (role, perm) => PERMISSIONS[perm].includes(role);
+export const can = (role, perm) => role === SUPER || PERMISSIONS[perm].includes(role);
 export const permsOf = (role) => Object.keys(PERMISSIONS).filter((p) => can(role, p));
